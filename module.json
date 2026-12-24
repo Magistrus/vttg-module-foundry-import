@@ -2,7 +2,7 @@
   "id": "foundry-import",
   "name": "Импорт из Foundry VTT",
   "version": "0.1.0",
-  "description": "Переносит содержимое модулей Foundry VTT: сцены со стенами, светом и фишками, журналы и таблицы — прямо в мир, а существ, заклинания и предметы D&D 5e — в готовый модуль с компендиумом.",
+  "description": "Переносит содержимое модулей Foundry VTT: сцены со стенами, светом и фишками, журналы и таблицы — прямо в мир.",
   "icon": "tabler:transfer-in",
   "author": "Magistrus",
   "manifest": "https://raw.githubusercontent.com/Magistrus/vttg-module-foundry-import/main/module.json",

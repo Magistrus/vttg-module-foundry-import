@@ -254,3 +254,13 @@ export async function readPack(
 
   throw new Error('файлов пака нет в модуле');
 }
+
+/**
+ * Читает название документа.
+ *
+ * @param data - документ
+ * @returns название
+ */
+export function documentName(data: JsonRecord): string {
+  return pickString(data, 'name') || 'Без названия';
+}

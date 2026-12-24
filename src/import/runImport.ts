@@ -1,6 +1,5 @@
 /**
- * Перенос выбранных паков: сцены, журналы и таблицы — в мир, записи D&D 5e —
- * в архив модуля.
+ * Перенос выбранных паков в мир: сцены с фишками, журналы и таблицы.
  *
  * Сбой одного документа не останавливает остальные: он попадает в отчёт.
  *
@@ -9,7 +8,6 @@
 
 import type { ConvertedNote } from '@/convert/journal';
 import type { FoundryDocument } from '@/foundry/packs';
-import type { BuiltPack } from '@/output/buildPack';
 import type { SceneLevel } from '@/convert/floors';
 import type { FloorPassage, FloorTile } from '@/convert/levelsModule';
 import type { SceneWall } from '@/convert/scene';
@@ -31,21 +29,9 @@ import {
   listJournalImages,
 } from '@/convert/journal';
 import { convertScene, readScene } from '@/convert/scene';
-import {
-  isImagePath,
-  isVideoPath,
-  isWebReference,
-  resolveModuleFile,
-} from '@/foundry/assetPath';
+import { isVideoPath, isWebReference } from '@/foundry/assetPath';
 import { listHtmlImages } from '@/foundry/text';
-import {
-  buildModuleId,
-  buildPack,
-  buildSourceKey,
-  claimAssetPath,
-  MAX_ARCHIVE_BYTES,
-} from '@/output/buildPack';
-import { collectEntries, documentName } from '@/output/collectEntries';
+import { documentName } from '@/foundry/packs';
 import { pickString } from '@/util/json';
 import { browserPainter } from './floorPainter';
 import { chooseDestination } from './loadModule';
@@ -95,8 +81,8 @@ const UNSUPPORTED_KINDS: Readonly<Record<string, string>> = {
   Macro: 'макросы',
   Playlist: 'плейлисты',
   Cards: 'колоды карт',
-  Actor: 'существа других игровых систем',
-  Item: 'предметы других игровых систем',
+  Actor: 'персонажи игроков и существа других игровых систем',
+  Item: 'предметы, заклинания и черты',
 };
 
 /** Что выбрал мастер */
@@ -111,8 +97,6 @@ export interface ImportSettings {
   journals: boolean;
   /** Качать картинки журналов, которых в модуле нет, по ссылкам */
   webImages: boolean;
-  /** Собирать компендиум */
-  compendium: boolean;
 }
 
 /** Итог */
@@ -137,8 +121,6 @@ export interface ImportReport {
   noteCount: number;
   /** Загружено файлов */
   fileCount: number;
-  /** Архив компендиума */
-  pack?: BuiltPack;
   /** Что перенеслось не полностью */
   warnings: string[];
   /** Что не переносится: подпись → количество */
@@ -213,7 +195,7 @@ export async function runImport(
     scenes: [],
     journals: [],
     tables: [],
-    compendium: [],
+    creatures: [],
     unsupported: [],
   };
 
@@ -300,11 +282,6 @@ export async function runImport(
   // Фишки ставятся только на открытую сцену, поэтому — после всех сцен
   if (settings.tokens) {
     await placeTokens(api, loaded, crowds, images, report, onProgress);
-  }
-
-  if (settings.compendium && byDestination.compendium.length > 0) {
-    onProgress('Компендиум', 0);
-    await assembleCompendium(loaded, byDestination.compendium, report);
   }
 
   report.fileCount = images.countUploaded();
@@ -965,79 +942,4 @@ function assignFloors(
   return isContinuous && fromFloorId && toFloorId && homes.length > 1
     ? [{ ...wall, floorId: fromFloorId, floorSpan: { fromFloorId, toFloorId } }]
     : homes.map((floorId) => ({ ...wall, floorId }));
-}
-
-/**
- * Собирает архив компендиума.
- *
- * @param loaded - модуль Foundry
- * @param documents - документы D&D 5e
- * @param report - отчёт; пополняется
- */
-async function assembleCompendium(
-  loaded: LoadedModule,
-  documents: readonly FoundryDocument[],
-  report: ImportReport,
-): Promise<void> {
-  const paths = new Set(loaded.files.paths);
-  const moduleId = buildModuleId(loaded.manifest.id);
-  /** Файл модуля Foundry → путь в архиве */
-  const usedAssets = new Map<string, string>();
-  const takenPaths = new Set<string>();
-
-  const collected = collectEntries(documents, {
-    sourceKey: buildSourceKey(loaded.manifest.id),
-    resolveImage: (reference) => {
-      const path = resolveModuleFile(reference, loaded.manifest, paths);
-
-      // Значки ядра Foundry (`icons/…`) — не часть модуля
-      if (!path || !isImagePath(path)) {
-        return undefined;
-      }
-
-      const assetPath =
-        usedAssets.get(path) ?? claimAssetPath(path, takenPaths);
-
-      usedAssets.set(path, assetPath);
-
-      return `/module-assets/${moduleId}/${assetPath}`;
-    },
-  });
-
-  for (const [label, count] of collected.unsupported) {
-    report.unsupported.set(
-      label,
-      (report.unsupported.get(label) ?? 0) + count,
-    );
-  }
-
-  report.warnings.push(...collected.failures);
-
-  if (collected.incompleteDamage > 0) {
-    report.warnings.push(
-      `У записей компендиума (${collected.incompleteDamage}) часть формул урона не переводится — она осталась только в описании`,
-    );
-  }
-
-  const assets = new Map<string, Uint8Array>();
-
-  for (const [path, assetPath] of usedAssets) {
-    const data = await loaded.files.read(path);
-
-    if (data) {
-      assets.set(assetPath, data);
-    }
-  }
-
-  const pack = buildPack(loaded.manifest, collected, assets);
-
-  if (pack) {
-    report.pack = pack;
-
-    if (pack.data.byteLength > MAX_ARCHIVE_BYTES) {
-      report.warnings.push(
-        'Архив компендиума больше 200 МБ — VTTG его не установит; перенесите паки по частям',
-      );
-    }
-  }
 }

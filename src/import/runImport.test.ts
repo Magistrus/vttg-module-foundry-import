@@ -1,6 +1,6 @@
 import type { ImportSettings } from './runImport';
 
-import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 
 import { openZip } from '@/archive/moduleFiles';
@@ -74,7 +74,6 @@ const ALL: ImportSettings = {
   tokens: true,
   journals: true,
   webImages: false,
-  compendium: true,
 };
 
 const measure = async (): Promise<{ width: number; height: number }> => ({
@@ -118,7 +117,7 @@ describe('runImport', () => {
     });
 
     expect([...report.unsupported]).toEqual([
-      ['существа других игровых систем', 1],
+      ['персонажи игроков и существа других игровых систем', 1],
       ['макросы', 1],
     ]);
 
@@ -267,10 +266,10 @@ describe('runImport', () => {
     const { api, calls } = fakeHost();
     const loaded = await loadModule(fakeFiles(FILES));
 
-    // Компендиум и пак существ не выбраны — фишкам это не мешает
+    // Пак существ не выбран — фишкам это не мешает
     const report = await runImport(
       api, loaded,
-      { ...ALL, packIndexes: new Set([0]), compendium: false },
+      { ...ALL, packIndexes: new Set([0]) },
       () => {}, measure,
     );
 
@@ -324,39 +323,7 @@ describe('runImport', () => {
 
     expect(report).toMatchObject({ tokenCount: 0, creatureCount: 0 });
     expect(report.warnings.join('\n')).toContain('нет ответа');
-    expect(report.pack).toBeDefined();
-  });
-
-  it('собирает устанавливаемый модуль компендиума', async () => {
-    const { api } = fakeHost();
-    const loaded = await loadModule(fakeFiles(FILES));
-    const report = await runImport(api, loaded, ALL, () => {}, measure);
-    const files = unzipSync(report.pack?.data ?? new Uint8Array());
-
-    /** Читает JSON из архива. */
-    const readJson = (path: string): unknown =>
-      JSON.parse(strFromU8(files[path] ?? new Uint8Array()));
-
-    expect(Object.keys(files).sort()).toEqual([
-      'assets/art/altar.png',
-      'compendium/creatures/section.json',
-      'compendium/creatures/skeleton-crypt.json',
-      'compendium/manifest.json',
-      'module.json',
-    ]);
-
-    expect(readJson('module.json')).toMatchObject({
-      id: 'foundry-crypt', compatibleSystems: ['dnd5e-2024'],
-    });
-
-    expect(readJson('compendium/manifest.json')).toMatchObject({
-      sections: ['creatures'], sources: [{ key: 'crypt' }],
-    });
-
-    expect(readJson('compendium/creatures/skeleton-crypt.json')).toMatchObject({
-      id: 'skeleton-crypt', type: 'creature', sourceKey: 'crypt',
-      token: { imageUrl: '/module-assets/foundry-crypt/assets/art/altar.png' },
-    });
+    expect(report.sceneCount).toBe(1);
   });
 
   it('переносит только выбранное', async () => {
@@ -365,12 +332,11 @@ describe('runImport', () => {
 
     const report = await runImport(
       api, loaded,
-      { ...ALL, packIndexes: new Set([0]), journals: false, compendium: false },
+      { ...ALL, packIndexes: new Set([0]), journals: false },
       () => {}, measure,
     );
 
     expect(calls.notes).toHaveLength(0);
-    expect(report.pack).toBeUndefined();
     expect(report.sceneCount).toBe(1);
   });
 
@@ -386,7 +352,6 @@ describe('runImport', () => {
 
     expect(report.warnings).toContain('Сцена «Вход»: сервер занят');
     expect(calls.notes).toHaveLength(2);
-    expect(report.pack).toBeDefined();
   });
 
   it('отказывает игроку', async () => {

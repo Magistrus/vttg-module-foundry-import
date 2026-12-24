@@ -815,7 +815,6 @@ export function convertCreature(
     [biography, gear.length > 0 ? `**Снаряжение:** ${gear.join(', ')}` : '']
       .filter(Boolean)
       .join('\n\n'),
-    context,
   );
 
   const imageUrl =

@@ -13,18 +13,18 @@ import { isWebReference } from '@/foundry/assetPath';
 import { listHtmlImages } from '@/foundry/text';
 import { parseManifest } from '@/foundry/manifest';
 import { readPack } from '@/foundry/packs';
-import { looksLikeDnd5e } from '@/output/collectEntries';
-import { pickList, pickString } from '@/util/json';
+import { readSystem } from '@/dnd5e/item';
+import { pick, pickList, pickString } from '@/util/json';
 
 /** Ключ системы D&D 5e в Foundry */
 const DND5E_SYSTEM = 'dnd5e';
 
-/** Куда попадает документ */
+/** Куда попадает документ; `creatures` — в мир, но только вместе с фишками */
 export type Destination =
   | 'scenes'
   | 'journals'
   | 'tables'
-  | 'compendium'
+  | 'creatures'
   | 'unsupported';
 
 /** Пак вместе с документами */
@@ -54,6 +54,25 @@ export interface LoadedModule {
 }
 
 /**
+ * Проверяет по данным, что существо сделано для dnd5e.
+ *
+ * Старые манифесты систему пака не указывают, а вид `npc` есть и в других
+ * системах.
+ *
+ * @param document - документ Actor
+ * @returns true, если поля похожи на dnd5e
+ */
+export function looksLikeDnd5e(document: FoundryDocument): boolean {
+  const system = readSystem(document.data);
+
+  return (
+    typeof pick(system, 'abilities.str.value') === 'number'
+    && pick(system, 'attributes.hp') !== undefined
+    && pick(system, 'details') !== undefined
+  );
+}
+
+/**
  * Решает, куда попадёт документ.
  *
  * @param document - документ
@@ -72,9 +91,9 @@ export function chooseDestination(
     case 'RollTable':
       return 'tables';
     case 'Actor':
-    case 'Item':
-      return (packSystem ? packSystem === DND5E_SYSTEM : looksLikeDnd5e(document))
-        ? 'compendium'
+      return pickString(document.data, 'type') === 'npc'
+        && (packSystem ? packSystem === DND5E_SYSTEM : looksLikeDnd5e(document))
+        ? 'creatures'
         : 'unsupported';
     default:
       return 'unsupported';
@@ -96,7 +115,7 @@ function countDestinations(
     scenes: 0,
     journals: 0,
     tables: 0,
-    compendium: 0,
+    creatures: 0,
     unsupported: 0,
   };
 

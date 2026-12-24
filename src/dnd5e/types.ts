@@ -1,5 +1,5 @@
 /**
- * Записи компендиума системы `dnd5e-2024` — цель конвертации.
+ * Существо системы `dnd5e-2024` и его заклинания — цель конвертации.
  *
  * Описано ровно то, что модуль заполняет; остальное система достраивает сама.
  *
@@ -64,7 +64,7 @@ export type SaveEffect = 'half' | 'none';
 
 /** Поля, общие для всех записей */
 export interface EntryBase {
-  /** Ключ записи; его выдаёт сборщик пака */
+  /** Ключ записи */
   id: string;
   /** Название */
   name: string;
@@ -72,20 +72,10 @@ export interface EntryBase {
   nameEn?: string;
   /** Описание, Markdown */
   description: string;
-  /** Ключ источника */
-  sourceKey: string;
   /** Не из SRD */
   isSRD: false;
-  /** В компендиуме не правится */
+  /** Править нельзя; существу мира запрет снимается при создании */
   isReadOnly: true;
-}
-
-/** Предмет, инструмент или черта */
-export interface ItemEntry extends EntryBase {
-  /** Вид записи */
-  type: 'weapon' | 'equipment' | 'tool' | 'feat';
-  /** Прочие поля системы */
-  [field: string]: unknown;
 }
 
 /** Заклинание */
@@ -134,13 +124,8 @@ export interface CreatureEntry extends EntryBase {
   [field: string]: unknown;
 }
 
-/** Любая запись */
-export type Entry = ItemEntry | SpellEntry | CreatureEntry;
-
 /** Общее окружение конвертации одного модуля */
 export interface EntryContext {
-  /** Ключ источника записей */
-  sourceKey: string;
-  /** Адрес картинки в готовом модуле; undefined — файла нет */
+  /** Адрес картинки в мире; undefined — файла нет */
   resolveImage: (source: string) => string | undefined;
 }

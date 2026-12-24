@@ -193,7 +193,7 @@ export function convertSpell(
   return {
     skippedDamage: mechanics.skippedDamage,
     entry: {
-      ...buildEntryBase(document, description, context),
+      ...buildEntryBase(document, description),
       type: 'spell',
       level,
       school: SCHOOLS[pickString(system, 'school')] ?? 'evocation',

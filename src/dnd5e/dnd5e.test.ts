@@ -5,11 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import { convertCreature, formatChallenge, toAlignment } from './creature';
 import { convertFormula, markAsHealing, multiplyDice } from './formula';
-import { convertItem } from './item';
 import { convertSpell } from './spell';
 
 const context: EntryContext = {
-  sourceKey: 'mod',
   resolveImage: () => undefined,
 };
 
@@ -42,105 +40,6 @@ describe('формулы', () => {
     expect(markAsHealing('5', true)).toBe('5@heal.temp');
     expect(multiplyDice('1к10', 3)).toBe('3к10');
     expect(multiplyDice('1к4+1к6', 2)).toBeUndefined();
-  });
-});
-
-describe('предметы', () => {
-  it('старое оружие', () => {
-    const result = convertItem(
-      {
-        name: 'Longsword +1', type: 'weapon',
-        data: {
-          description: { value: '<p>Меч</p>' }, weaponType: 'martialM',
-          properties: { ver: true, mgc: true }, actionType: 'mwak',
-          damage: { parts: [['1d8 + @mod', 'slashing']], versatile: '1d10 + @mod' },
-          price: '15', weight: 3, rarity: 'Very Rare', attunement: 1,
-          range: { value: 5, units: 'ft' },
-        },
-      },
-      context,
-    );
-
-    expect(result?.entry).toMatchObject({
-      type: 'weapon', baseType: 'longsword', weaponCategory: 'martial',
-      rangeType: 'melee', reach: 5, cost: '15 зм', weight: 3,
-      rarity: 'very-rare', magicAttunement: 'required', isMagical: true,
-      weaponProperties: ['versatile', 'magical'],
-      damageParts: [
-        { formula: '1к8', type: 'slashing', versatileFormula: '1к10' },
-      ],
-    });
-  });
-
-  it('оружие версии 4: базовый урон и пустой урон двумя руками', () => {
-    const result = convertItem(
-      {
-        name: 'Боевой посох', type: 'weapon',
-        system: {
-          description: { value: '' },
-          type: { value: 'simpleM', baseItem: 'quarterstaff' },
-          properties: ['ver'],
-          damage: {
-            base: { number: 1, denomination: 6, bonus: '', types: ['bludgeoning'] },
-            versatile: { number: null, denomination: null, bonus: '' },
-          },
-          price: { value: 2, denomination: 'sp' },
-          weight: { value: 2, units: 'kg' },
-          activities: {
-            a: {
-              type: 'attack', attack: { type: { value: 'melee' } },
-              damage: {
-                includeBase: true,
-                parts: [{ number: 1, denomination: 4, types: ['fire', 'cold'] }],
-              },
-            },
-          },
-        },
-      },
-      context,
-    );
-
-    expect(result?.entry).toMatchObject({
-      baseType: 'quarterstaff', cost: '2 см', weight: 4,
-      damageParts: [
-        { formula: '1к6', type: 'bludgeoning', versatileFormula: '1к8' },
-        { formula: '1к4', type: 'choice' },
-      ],
-    });
-  });
-
-  it('доспехи, инструменты, черты и неподдержанное', () => {
-    expect(
-      convertItem(
-        {
-          name: 'Полулаты', type: 'equipment',
-          system: { type: { value: 'medium' }, armor: { value: 15, dex: 2 } },
-        },
-        context,
-      )?.entry,
-    ).toMatchObject({
-      equipmentCategory: 'medium', baseArmorAC: 15, maxDexBonus: 2,
-    });
-
-    expect(
-      convertItem(
-        {
-          name: "Thieves' Tools", type: 'tool',
-          system: { baseItem: 'thief', ability: 'dex' },
-        },
-        context,
-      )?.entry,
-    ).toMatchObject({
-      baseToolType: 'thieves-tools', toolAbility: 'dexterity',
-    });
-
-    expect(
-      convertItem({ name: 'Черта', type: 'feat', system: {} }, context)?.entry,
-    ).toMatchObject({ type: 'feat', featureType: 'feat' });
-
-    expect(
-      convertItem({ name: 'Воин', type: 'class', system: {} }, context),
-    ).toBeUndefined();
   });
 });
 

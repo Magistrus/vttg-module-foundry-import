@@ -6,6 +6,8 @@
 
 import type { FoundryManifest } from './manifest';
 
+import { slugify } from '@/util/slug';
+
 /** Картинки, которые VTTG показывает (SVG он не принимает) */
 const IMAGE_PATTERN = /\.(?:png|jpe?g|webp|gif)$/i;
 
@@ -122,4 +124,44 @@ export function isImagePath(path: string): boolean {
  */
 export function isVideoPath(path: string): boolean {
   return VIDEO_PATTERN.test(path);
+}
+
+/**
+ * Приводит путь файла к латинице.
+ *
+ * @param path - путь в модуле Foundry
+ * @returns путь
+ */
+function toAssetPath(path: string): string {
+  const extension = /\.[a-z0-9]+$/i.exec(path)?.[0].toLowerCase() ?? '';
+
+  const segments = path
+    .slice(0, path.length - extension.length)
+    .split('/')
+    .map((segment) => slugify(segment) || 'file');
+
+  return `${segments.join('/')}${extension}`;
+}
+
+/**
+ * Выдаёт файлу свободный путь: после приведения к латинице разные имена могут
+ * совпасть.
+ *
+ * @param path - путь в модуле Foundry
+ * @param taken - занятые пути; пополняется
+ * @returns путь латиницей
+ */
+export function claimAssetPath(path: string, taken: Set<string>): string {
+  const wanted = toAssetPath(path);
+  const extension = /\.[a-z0-9]+$/.exec(wanted)?.[0] ?? '';
+  const base = wanted.slice(0, wanted.length - extension.length);
+  let candidate = wanted;
+
+  for (let attempt = 2; taken.has(candidate); attempt++) {
+    candidate = `${base}-${attempt}${extension}`;
+  }
+
+  taken.add(candidate);
+
+  return candidate;
 }

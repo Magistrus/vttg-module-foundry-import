@@ -16,10 +16,12 @@ import type { ModuleImages } from './moduleImages';
 import type { ImportReport, ProgressCallback } from './runImport';
 
 import { convertCreature } from '@/dnd5e/creature';
-import { TARGET_SYSTEM } from '@/output/buildPack';
-import { documentName } from '@/output/collectEntries';
+import { documentName } from '@/foundry/packs';
 import { isRecord, pickString } from '@/util/json';
 import { chooseDestination } from './loadModule';
+
+/** Система VTTG, существа которой умеет создавать модуль */
+const TARGET_SYSTEM = 'dnd5e-2024';
 
 /** Сколько ждать открытия сцены, мс */
 const SCENE_OPEN_TIMEOUT = 15_000;
@@ -46,8 +48,8 @@ export interface SceneCrowd {
 type ActorFinder = (token: SceneToken) => JsonRecord | undefined;
 
 /**
- * Готовит поиск существ по всем пакам модуля, а не только выбранным: фишке
- * нужно существо, даже если компендиум не собирается.
+ * Готовит поиск существ по всем пакам модуля, а не только выбранным: сцены
+ * и существа обычно лежат в разных паках.
  *
  * @param loaded - модуль
  * @returns поиск: по id, а без него — по имени, если оно в модуле одно
@@ -60,11 +62,7 @@ export function createActorFinder(loaded: LoadedModule): ActorFinder {
     for (const document of documents) {
       const { data } = document;
 
-      if (
-        document.kind !== 'Actor'
-        || pickString(data, 'type') !== 'npc'
-        || chooseDestination(document, pack.system) !== 'compendium'
-      ) {
+      if (chooseDestination(document, pack.system) !== 'creatures') {
         continue;
       }
 
@@ -131,7 +129,6 @@ async function createCreature(
 
   // Первый проход только собирает ссылки: загрузка асинхронная, а перевод — нет
   convertCreature(actor, {
-    sourceKey: '',
     resolveImage: (reference) => {
       references.add(reference);
 
@@ -147,15 +144,13 @@ async function createCreature(
   }
 
   const { entry } = convertCreature(actor, {
-    sourceKey: '',
     resolveImage: images.addressOf,
   });
 
-  // Id и вид проставит хост; источника записи в мире нет
+  // Id и вид проставит хост
   const {
     id: _id,
     entityType: _entityType,
-    sourceKey: _sourceKey,
     token,
     ...fields
   } = entry;

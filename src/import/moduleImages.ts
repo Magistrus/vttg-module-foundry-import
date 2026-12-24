@@ -9,11 +9,11 @@ import type { LoadedModule } from './loadModule';
 import type { WebImage } from './webImages';
 
 import {
+  claimAssetPath,
   isImagePath,
   isWebReference,
   resolveModuleFile,
 } from '@/foundry/assetPath';
-import { claimAssetPath } from '@/output/buildPack';
 import { slugify } from '@/util/slug';
 import { ConnectionError, downloadImage, parseWebAddress } from './webImages';
 
@@ -143,7 +143,7 @@ export function createModuleImages(
     path: string,
     data: Uint8Array<ArrayBuffer>,
   ): Promise<string> {
-    const target = `${root}/${claimAssetPath(path, takenPaths).slice('assets/'.length)}`;
+    const target = `${root}/${claimAssetPath(path, takenPaths)}`;
     const extension = target.split('.').at(-1) ?? '';
     const separator = target.lastIndexOf('/');
 

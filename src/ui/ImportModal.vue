@@ -4,11 +4,11 @@
    */
 
   import type { ModuleFiles } from '@/archive/moduleFiles';
-  import type { Destination, LoadedModule } from '@/import/loadModule';
+  import type { Destination, LoadedModule, LoadedPack } from '@/import/loadModule';
   import type { ImportReport } from '@/import/runImport';
   import type { VttgModuleApi } from '@/types/vttg';
 
-  import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+  import { computed, ref, shallowRef } from 'vue';
 
   import { openFolder, openZip } from '@/archive/moduleFiles';
   import { loadModule } from '@/import/loadModule';
@@ -25,7 +25,7 @@
     scenes: 'сцен',
     journals: 'журналов',
     tables: 'таблиц',
-    compendium: 'записей D&D 5e',
+    creatures: 'существ для фишек',
     unsupported: 'не переносится',
   };
 
@@ -34,7 +34,7 @@
     'scenes',
     'journals',
     'tables',
-    'compendium',
+    'creatures',
     'unsupported',
   ];
 
@@ -49,15 +49,18 @@
   const errorText = ref('');
   const loaded = shallowRef<LoadedModule | null>(null);
   const report = shallowRef<ImportReport | null>(null);
-  const packUrl = ref('');
   const selectedPacks = ref<number[]>([]);
   const withScenes = ref(true);
   const withTokens = ref(true);
   const withJournals = ref(true);
   /** Выключен, пока мастер сам не разрешит обращаться к чужим сайтам */
   const withWebImages = ref(false);
-  const withCompendium = ref(true);
   const areAllWarningsShown = ref(false);
+
+  /** Есть ли среди паков хоть один, который можно перенести */
+  const hasSelectablePacks = computed(() =>
+    packRows.value.some((row) => row.isSelectable),
+  );
 
   /** Паки для списка */
   const packRows = computed(() =>
@@ -65,7 +68,7 @@
       index,
       label: entry.pack.label,
       error: entry.error,
-      isEmpty: entry.documents.length === 0,
+      isSelectable: hasContent(entry),
       contents: DESTINATIONS.filter((destination) => entry.counts[destination] > 0)
         .map(
           (destination) =>
@@ -77,7 +80,7 @@
 
   /** Сколько документов каждого назначения выбрано */
   const totals = computed(() => {
-    const sums = { scenes: 0, tokens: 0, journals: 0, compendium: 0 };
+    const sums = { scenes: 0, tokens: 0, journals: 0 };
 
     for (const index of selectedPacks.value) {
       const entry = loaded.value?.packs[index];
@@ -86,7 +89,6 @@
       sums.scenes += counts?.scenes ?? 0;
       sums.tokens += entry?.tokenCount ?? 0;
       sums.journals += (counts?.journals ?? 0) + (counts?.tables ?? 0);
-      sums.compendium += counts?.compendium ?? 0;
     }
 
     return sums;
@@ -118,8 +120,7 @@
       isGM
       && !isBusy.value
       && ((withScenes.value && totals.value.scenes > 0)
-        || (withJournals.value && totals.value.journals > 0)
-        || (withCompendium.value && totals.value.compendium > 0)),
+        || (withJournals.value && totals.value.journals > 0)),
   );
 
   /** Предупреждения отчёта, видимые сейчас */
@@ -143,12 +144,16 @@
       .join(', '),
   );
 
-  /** Состав архива одной строкой */
-  const packContents = computed(() =>
-    [...(report.value?.pack?.counts ?? [])]
-      .map(([label, count]) => `${label.toLowerCase()} — ${count}`)
-      .join(', '),
-  );
+  /**
+   * Проверяет, есть ли в паке то, что переносится само. Существа не в счёт:
+   * они приезжают вместе с фишками сцен, выбран их пак или нет.
+   *
+   * @param entry - пак
+   * @returns true, если пак можно выбрать
+   */
+  function hasContent({ counts }: LoadedPack): boolean {
+    return counts.scenes + counts.journals + counts.tables > 0;
+  }
 
   /**
    * Показывает ход работы.
@@ -161,15 +166,10 @@
     stageProgress.value = progress;
   }
 
-  /** Убирает прошлый отчёт и освобождает память архива. */
+  /** Убирает прошлый отчёт. */
   function clearReport(): void {
     report.value = null;
     areAllWarningsShown.value = false;
-
-    if (packUrl.value) {
-      URL.revokeObjectURL(packUrl.value);
-      packUrl.value = '';
-    }
   }
 
   /**
@@ -193,7 +193,7 @@
       loaded.value = module;
 
       selectedPacks.value = module.packs.flatMap((entry, index) =>
-        entry.documents.length > entry.counts.unsupported ? [index] : [],
+        hasContent(entry) ? [index] : [],
       );
     } catch (error) {
       errorText.value = error instanceof Error ? error.message : String(error);
@@ -277,16 +277,9 @@
           tokens: withTokens.value,
           journals: withJournals.value,
           webImages: withWebImages.value,
-          compendium: withCompendium.value,
         },
         showProgress,
       );
-
-      if (result.pack) {
-        packUrl.value = URL.createObjectURL(
-          new Blob([result.pack.data], { type: 'application/zip' }),
-        );
-      }
 
       report.value = result;
       props.api.notifications.success('Перенос из Foundry завершён');
@@ -302,8 +295,6 @@
   function showAllWarnings(): void {
     areAllWarningsShown.value = true;
   }
-
-  onBeforeUnmount(clearReport);
 </script>
 
 <template>
@@ -401,7 +392,7 @@
             v-model="selectedPacks"
             type="checkbox"
             :value="row.index"
-            :disabled="isBusy || row.isEmpty"
+            :disabled="isBusy || !row.isSelectable"
           >
 
           <span>
@@ -417,8 +408,15 @@
         </label>
       </div>
 
+      <p
+        v-if="packRows.length > 0 && !hasSelectablePacks"
+        class="fi-alert fi-alert--warning"
+      >
+        В модуле нет сцен, журналов и таблиц — переносить нечего.
+      </p>
+
       <div
-        v-if="packRows.length > 0"
+        v-if="hasSelectablePacks"
         class="fi-form"
       >
         <label class="fi-check">
@@ -472,19 +470,6 @@
           </span>
         </label>
 
-        <label class="fi-check">
-          <input
-            v-model="withCompendium"
-            type="checkbox"
-            :disabled="isBusy || totals.compendium === 0"
-          >
-
-          <span>
-            Компендиум D&amp;D 5e ({{ totals.compendium }})
-            <span class="fi-hint">скачается отдельным модулем VTTG</span>
-          </span>
-        </label>
-
         <p class="fi-hint">
           Сцены и записи создаются скрытыми от игроков.
         </p>
@@ -515,26 +500,6 @@
         {{ report.pinCount }}, фишек — {{ report.tokenCount }}), существ —
         {{ report.creatureCount }}, записей журнала — {{ report.noteCount }},
         загружено файлов — {{ report.fileCount }}.
-      </div>
-
-      <div
-        v-if="report.pack"
-        class="fi-summary"
-      >
-        <span>Компендиум собран: {{ packContents }}.</span>
-
-        <a
-          class="fi-button fi-button--primary"
-          :href="packUrl"
-          :download="report.pack.fileName"
-        >
-          Скачать {{ report.pack.fileName }}
-        </a>
-
-        <span class="fi-hint">
-          Установите архив: «Модули» → «Из архива», затем включите модуль в мире
-          с системой D&amp;D 5e (2024).
-        </span>
       </div>
 
       <p
@@ -571,7 +536,7 @@
     </template>
 
     <div
-      v-if="packRows.length > 0"
+      v-if="hasSelectablePacks"
       class="fi-actions"
     >
       <button
